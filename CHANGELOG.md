@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dictionary search also finds the word in definitions and in their radical lines, with a setting for the word's own definition.
 - Dictionary search results open where they came from when clicked.
 - Added an option, off by default, to list the words the game leaves out of the dictionary.
 - Fixed dictionary search missing some pages and searching help pages the game doesn't open.

@@ -31,6 +31,7 @@ namespace InterfaceTweaks
         internal static ConfigEntry<bool> NotebookTyping;
         internal static ConfigEntry<bool> NoteImageButton;
         internal static ConfigEntry<bool> SearchButton;
+        internal static ConfigEntry<bool> SearchOwnDefinition;
         internal static ConfigEntry<bool> DictionaryFilter;
         internal static ConfigEntry<bool> TokenWords;
         internal static ConfigEntry<bool> CompactMinesweeper;
@@ -77,6 +78,8 @@ namespace InterfaceTweaks
             SearchButton = Config.Bind("Dictionary", "SearchButton", true,
                 Described("On the dictionary page, while the left panel shows a word's definition, show a button at the left end of the buttons at the top right, just right of the dictionary filter's button, that lists in the left panel every sentence you can see in the game so far that contains the word.", "see sentence with word", gate: Gates.Dictionary,
                     unlock: "see sentence with word"));
+            SearchOwnDefinition = Config.Bind("Dictionary", "SearchOwnDefinition", true,
+                Described("Have the dictionary search button also list the lines of the word's own definition that contain the word.", "see sentence in self", gate: Gates.Dictionary));
             DictionaryFilter = Config.Bind("Dictionary", "TypeFilter", true,
                 Described("On the dictionary page, show a button at the left end of the buttons at the top right. Click it or press Ctrl+F, then type, to list only the categories and words whose translations contain the typed text, which shows in a box in place of the button's translation. Clicking it or Ctrl+F again empties the box, and Escape removes it.", "see word by translate", gate: Gates.Dictionary,
                     unlock: "see word by translate"));

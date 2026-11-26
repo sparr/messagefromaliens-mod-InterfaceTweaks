@@ -16,7 +16,9 @@ namespace InterfaceTweaks
     // every menu line whose gate passes, with the explanation and skill graph pages the game's
     // buttons open from each such page, the welcome message, the win pages the player has
     // unlocked, and the player's notes once the note editor is unlocked. Their text comes from
-    // Global.GetInfo, as the game draws it, so lines other mods add to it are included.
+    // Global.GetInfo, as the game draws it, so lines other mods add to it are included. The
+    // definitions of the words the dictionary lists follow, each line led by the defined word,
+    // DefinitionJoin, and an empty cell, along with each definition's radical line.
     internal static class DictionarySearch
     {
         // The button's glyph, which the game's own click handling ignores in the right menu.
@@ -27,6 +29,9 @@ namespace InterfaceTweaks
         private const string Welcome = "welcome de message";
         private const string NoteEditor = "page for write";
         private const string NoteGate = "last-riddle";
+        // Between the defined word and a line of its definition, as in the definition's header. An
+        // empty cell follows it, so these lines differ from sentences that start with the same glyphs.
+        private const string DefinitionJoin = "be";
         // The explanations Draw.GetHelp opens on quiz and message pages, before and after its
         // count of geometry quiz wins, and on the arena game's page.
         private const string MessageHelp = "message de tutorial";
@@ -62,6 +67,10 @@ namespace InterfaceTweaks
         };
         // Draw.Write leaves these off the end of a line when it records the line as a link.
         private static readonly string[] LinkEndings = { " . win", " . early read" };
+        // Between a word and its radicals in the line the game draws above its definition, and
+        // between its two radicals.
+        private static readonly string[] RadicalLead = { "de", "radicial", "be" };
+        private const string RadicalJoin = "and";
         // Draw.Write's section for the left panel's body.
         private const string LeftBody = "lefttext";
         // How many pushed result lists keep their links.
@@ -70,12 +79,14 @@ namespace InterfaceTweaks
         private static readonly string[] Breaks = { GameText.Newline, GameText.Newpage };
 
         // Where a result line comes from: a page the game shows on the right, reached through the
-        // menus of Path from the home page, a page it shows in the left panel, or a note.
+        // menus of Path from the home page, a page it shows in the left panel, a note, or a
+        // word's definition.
         private sealed class Source
         {
             internal List<string> Path;
             internal string Left;
             internal string Note;
+            internal string Word;
         }
 
         // A result line, its source, and the tokens of the line as its source draws it.
@@ -206,7 +217,7 @@ namespace InterfaceTweaks
                 }
                 var seen = new HashSet<string>();
                 var found = new List<(string Text, Result Result)>();
-                foreach (var r in Sentences().Where(r => r.Line.Contains(word)))
+                foreach (var r in Sentences().Where(r => r.Line.Contains(word)).Concat(DefinitionLines(word)))
                 {
                     var text = string.Join(" ", r.Line);
                     if (seen.Add(text))
@@ -315,6 +326,16 @@ namespace InterfaceTweaks
             {
                 // A note is open for editing, and the game saves and closes it only on its own
                 // way out of the note editor.
+                return;
+            }
+            if (s.Word != null)
+            {
+                if (Global.alien_text.TryGetValue(s.Word, out var info))
+                {
+                    d.PushLeftText(s.Word, DefinitionText(d, info), noparse: true);
+                    d.UpdateText();
+                    ShowLine(d, left: true, r.Drawn);
+                }
                 return;
             }
             if (s.Left != null)
@@ -483,6 +504,29 @@ namespace InterfaceTweaks
             }
         }
 
+        // The text Draw.Update pushes to the left panel when a word is clicked in the dictionary:
+        // its word type, its radicals, and its definition.
+        private static string DefinitionText(Draw d, AlienInfo info)
+        {
+            var w = info.word;
+            var token = info.wordtype.Count > 0 && info.wordtype[0] == "token";
+            var text = token ? w + " benot word newline " : w + " be " + string.Concat(info.wordtype.Select(t => t + " ")) + "newline ";
+            var parts = Radicals(info);
+            if (parts.Count == 2)
+            {
+                text += w + " de radicial be " + parts[0] + " and " + parts[1] + " newline ";
+            }
+            else if (parts.Count == 1)
+            {
+                text += w + " de radicial be " + parts[0] + " newline ";
+            }
+            else if (!token)
+            {
+                text += w + " be basic radicial newline ";
+            }
+            return text + " newline " + d.MergeString(info.meaning);
+        }
+
         // Every line of text the player can see, as the tokens to draw it with.
         private static IEnumerable<Result> Sentences()
         {
@@ -507,6 +551,80 @@ namespace InterfaceTweaks
                     }
                 }
             }
+        }
+
+        // Each line holding the word in the definition of a word the dictionary lists, as
+        // Global.UpdateDict lists them with no filter: the radical line the game draws above the
+        // definition when one of its radicals is the word, as drawn, and each line of the
+        // definition itself that holds it, led by the defined word. The word type line is not
+        // searched. The word's own definition is left out unless SearchOwnDefinition is on.
+        private static IEnumerable<Result> DefinitionLines(string word)
+        {
+            if (Global.category_list == null || Global.category_dict == null)
+            {
+                yield break;
+            }
+            var seen = new HashSet<string>();
+            foreach (var category in Global.category_list)
+            {
+                if (category == "token" || !Global.category_dict.TryGetValue(category, out var infos))
+                {
+                    continue;
+                }
+                foreach (var info in infos)
+                {
+                    if (info?.meaning == null || !seen.Add(info.word) || (info.word == word && !Plugin.SearchOwnDefinition.Value))
+                    {
+                        continue;
+                    }
+                    var from = new Source { Word = info.word };
+                    var radicals = RadicalLine(info);
+                    // The radicals sit after the word and RadicalLead, and after RadicalJoin.
+                    if (radicals != null && radicals.Where((_, i) => i == RadicalLead.Length + 1 || i == RadicalLead.Length + 3).Contains(word))
+                    {
+                        yield return new Result { Line = radicals, From = from, Drawn = radicals };
+                    }
+                    foreach (var line in Lines(string.Join(" ", info.meaning), gated: false).Where(l => l.Contains(word)))
+                    {
+                        var shown = new List<string> { info.word, DefinitionJoin, GameText.Gap };
+                        shown.AddRange(line);
+                        yield return new Result { Line = shown, From = from, Drawn = line };
+                    }
+                }
+            }
+        }
+
+        // The glyphs a word's two parts are renamed to, as the game names a word's radicals: none
+        // for a word drawn as a single glyph or an exponent, and none for a part not in the word
+        // table.
+        private static List<string> Radicals(AlienInfo info)
+        {
+            if (info.characterstruct == PosRelation.Single || info.characterstruct == PosRelation.Exponent || info.component == null)
+            {
+                return new List<string>();
+            }
+            return info.component.Take(2).Where(c => c != null && Global.alien_text.ContainsKey(c)).Select(c => Global.alien_text[c].rename).ToList();
+        }
+
+        // The line naming a word's radicals, as the game draws it above the word's definition when
+        // the word is clicked: the word, RadicalLead, and its radicals, joined by RadicalJoin. Null
+        // for a word the game draws no radicals for.
+        private static List<string> RadicalLine(AlienInfo info)
+        {
+            var parts = Radicals(info);
+            if (parts.Count == 0)
+            {
+                return null;
+            }
+            var line = new List<string> { info.word };
+            line.AddRange(RadicalLead);
+            line.Add(parts[0]);
+            if (parts.Count == 2)
+            {
+                line.Add(RadicalJoin);
+                line.Add(parts[1]);
+            }
+            return line;
         }
 
         // The pages in the order the player meets them, each page's help pages after it. A help
