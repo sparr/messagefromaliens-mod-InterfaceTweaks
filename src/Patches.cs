@@ -131,6 +131,7 @@ namespace InterfaceTweaks
         private static void Prefix(ref UnityEngine.Color c)
         {
             MinesweeperToggles.CursorPrefix(ref c);
+            DictionarySearch.CursorPrefix(ref c);
         }
     }
 

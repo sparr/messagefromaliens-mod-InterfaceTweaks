@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace InterfaceTweaks
 {
     // On the dictionary page, a button at the left end of the right menu lists in the left panel
     // every sentence the player can see that holds the word whose definition the left panel
-    // shows.
+    // shows. Left-clicking a listed line opens where it came from, in the panel the game shows
+    // that in.
     //
     // The pages the player can see are found as the game shows them: from the home menu through
     // every menu line whose gate passes, with the explanation and skill graph pages the game's
@@ -22,6 +25,8 @@ namespace InterfaceTweaks
         private const string TitlePrefix = "sentence with";
         private const string Home = "home";
         private const string Welcome = "welcome de message";
+        private const string NoteEditor = "page for write";
+        private const string NoteGate = "last-riddle";
         // The explanations Draw.GetHelp opens on quiz and message pages, before and after its
         // count of geometry quiz wins, and on the arena game's page.
         private const string MessageHelp = "message de tutorial";
@@ -55,11 +60,31 @@ namespace InterfaceTweaks
         {
             ("arithmetic riddle", 11), ("mechanics riddle", 5), ("electricity riddle", 3), ("thermology riddle", 2),
         };
-
         // Draw.Write leaves these off the end of a line when it records the line as a link.
         private static readonly string[] LinkEndings = { " . win", " . early read" };
+        // Draw.Write's section for the left panel's body.
+        private const string LeftBody = "lefttext";
+        // How many pushed result lists keep their links.
+        private const int KeptLinks = 20;
 
         private static readonly string[] Breaks = { GameText.Newline, GameText.Newpage };
+
+        // Where a result line comes from: a page the game shows on the right, reached through the
+        // menus of Path from the home page, a page it shows in the left panel, or a note.
+        private sealed class Source
+        {
+            internal List<string> Path;
+            internal string Left;
+            internal string Note;
+        }
+
+        // A result line, its source, and the tokens of the line as its source draws it.
+        private sealed class Result
+        {
+            internal List<string> Line;
+            internal Source From;
+            internal List<string> Drawn;
+        }
 
         // A page the player can see, with the menus from the home page to it, or null for a page
         // the game shows in the left panel.
@@ -72,6 +97,11 @@ namespace InterfaceTweaks
         private static bool buttonShown;
         // A left click on the button this frame, handled after the game's Update.
         private static bool clicked;
+        // A left click on a result line this frame, handled after the game's Update.
+        private static Result pending;
+        // Each pushed result list's left panel history entry, with each of its lines, oldest
+        // first.
+        private static readonly List<(string Entry, List<Result> Results)> links = new List<(string, List<Result>)>();
 
         // The word whose definition the left panel shows, or whose results it shows.
         private static string SelectedWord(Draw d)
@@ -121,19 +151,24 @@ namespace InterfaceTweaks
         internal static void UpdatePrefix(Draw __instance)
         {
             clicked = false;
+            pending = null;
             try
             {
-                if (!buttonShown || !Input.GetMouseButtonDown(0) || __instance?.current_page != GameText.Dictionary)
+                if (!Input.GetMouseButtonDown(0) || __instance == null)
                 {
                     return;
                 }
-                var cam = Camera.main;
-                if (cam == null || !Physics.Raycast(cam.ScreenPointToRay(Input.mousePosition), out var hit))
+                var ac = UnderMouse();
+                if (ac == null)
                 {
                     return;
                 }
-                var ac = hit.transform.GetComponentInParent<AlienCharacter>();
-                clicked = ac != null && ac.sector == GameText.RightMenu && ac.alien_txt == Button;
+                if (buttonShown && __instance.current_page == GameText.Dictionary && ac.sector == GameText.RightMenu && ac.alien_txt == Button)
+                {
+                    clicked = true;
+                    return;
+                }
+                pending = LinkOf(__instance, ac);
             }
             catch (Exception e)
             {
@@ -145,7 +180,9 @@ namespace InterfaceTweaks
         // of the entry under its calculator closes it.
         internal static void UpdatePostfix(Draw __instance)
         {
-            if (!clicked)
+            var link = pending;
+            pending = null;
+            if (!clicked && link == null)
             {
                 return;
             }
@@ -153,14 +190,42 @@ namespace InterfaceTweaks
             try
             {
                 var d = __instance;
-                var word = d == null ? null : SelectedWord(d);
+                if (d == null)
+                {
+                    return;
+                }
+                if (link != null)
+                {
+                    Open(d, link);
+                    return;
+                }
+                var word = SelectedWord(d);
                 if (word == null)
                 {
                     return;
                 }
-                var found = Sentences().Where(line => line.Contains(word)).Select(line => string.Join(" ", line)).Distinct().ToList();
+                var seen = new HashSet<string>();
+                var found = new List<(string Text, Result Result)>();
+                foreach (var r in Sentences().Where(r => r.Line.Contains(word)))
+                {
+                    var text = string.Join(" ", r.Line);
+                    if (seen.Add(text))
+                    {
+                        found.Add((text, r));
+                    }
+                }
                 Plugin.Log.LogInfo($"Dictionary search: {found.Count} sentence(s)");
-                d.PushLeftText(TitlePrefix + " " + word, found.Count == 0 ? GameText.Gap : string.Join(" " + GameText.Newline + " ", found));
+                d.PushLeftText(TitlePrefix + " " + word, found.Count == 0 ? GameText.Gap : string.Join(" " + GameText.Newline + " ", found.Select(f => f.Text)));
+                if (found.Count > 0 && d.currenttext >= 0 && d.currenttext < d.text_history.Count)
+                {
+                    var entry = d.text_history[d.currenttext];
+                    links.RemoveAll(l => l.Entry == entry);
+                    links.Add((entry, found.Select(f => f.Result).ToList()));
+                    if (links.Count > KeptLinks)
+                    {
+                        links.RemoveAt(0);
+                    }
+                }
                 d.UpdateText();
             }
             catch (Exception e)
@@ -169,23 +234,276 @@ namespace InterfaceTweaks
             }
         }
 
-        // Every line of text the player can see, as the tokens to draw it with.
-        private static IEnumerable<List<string>> Sentences()
+        // The glyph under the mouse, unless a label is: a click there edits the label.
+        private static AlienCharacter UnderMouse()
         {
-            foreach (var visit in VisiblePages())
+            var cam = Camera.main;
+            if (cam == null || !Physics.Raycast(cam.ScreenPointToRay(Input.mousePosition), out var hit))
             {
-                foreach (var line in Lines(PageText(visit.Page), gated: true))
+                return null;
+            }
+            var ac = hit.transform.GetComponentInParent<AlienCharacter>();
+            if (ac == null || hit.transform.GetComponent<TMP_InputField>() != null)
+            {
+                return null;
+            }
+            var events = EventSystem.current;
+            if (events != null)
+            {
+                var results = new List<RaycastResult>();
+                events.RaycastAll(new PointerEventData(events) { position = Input.mousePosition }, results);
+                if (results.Any(r => r.gameObject.GetComponentInParent<TMP_InputField>() != null))
                 {
-                    yield return line;
+                    return null;
                 }
             }
-            if (Global.savedata?.notebook2 != null && Global.GetWin("last-riddle"))
+            return ac;
+        }
+
+        // The source of the result line the glyph is in, while the left panel shows results.
+        private static Result LinkOf(Draw d, AlienCharacter ac)
+        {
+            if (ac.sector != LeftBody || d.currenttext < 0 || d.currenttext >= d.text_history.Count)
             {
-                foreach (var note in Global.savedata.notebook2.Values)
+                return null;
+            }
+            var entry = d.text_history[d.currenttext];
+            foreach (var (e, results) in links)
+            {
+                // Draw.Write numbers a text's lines from 0, counting each line break.
+                if (e == entry)
                 {
-                    foreach (var line in Lines(note, gated: false))
+                    return ac.line >= 0 && ac.line < results.Count ? results[ac.line] : null;
+                }
+            }
+            return null;
+        }
+
+        // Gives result lines the game's cursor for links.
+        internal static void CursorPrefix(ref Color c)
+        {
+            try
+            {
+                var d = Global.manager;
+                if (d == null || c != d.DefaultColor(5) || links.Count == 0 || d.currenttext < 0 || d.currenttext >= d.text_history.Count)
+                {
+                    return;
+                }
+                var entry = d.text_history[d.currenttext];
+                if (!links.Any(l => ReferenceEquals(l.Entry, entry) || l.Entry == entry))
+                {
+                    return;
+                }
+                var ac = UnderMouse();
+                if (ac != null && LinkOf(d, ac) != null)
+                {
+                    c = d.DefaultColor(0);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"Dictionary search cursor: {e}");
+            }
+        }
+
+        // Opens a result line's source as the game opens it, and turns to the page of its panel
+        // that shows the line.
+        private static void Open(Draw d, Result r)
+        {
+            var s = r.From;
+            if (d.current_page == NoteEditor && !string.IsNullOrEmpty(d.current_notebook))
+            {
+                // A note is open for editing, and the game saves and closes it only on its own
+                // way out of the note editor.
+                return;
+            }
+            if (s.Left != null)
+            {
+                d.PushLeftMessage(s.Left);
+                ShowLine(d, left: true, r.Drawn);
+                return;
+            }
+            GoTo(d, s.Path);
+            if (s.Note == null)
+            {
+                ShowLine(d, left: false, r.Drawn);
+            }
+            if (s.Note != null && Global.savedata.notebook2.TryGetValue(s.Note, out var note))
+            {
+                // As the game opens a note clicked in the note editor's list.
+                d.current_notebook = s.Note;
+                d.notebook = Global.StringToListString(note, modify: false);
+                d.notebook_pos = d.notebook.Count;
+                d.notebook_history = new List<string> { Global.MergeString(d.notebook) };
+                d.notebookpos_history = new List<int> { d.notebook_pos };
+                d.PushLeftText(NoteEditor, Global.MergeStringWithCursor(d.notebook, d.notebook_pos));
+                d.notebook_reposition = true;
+                d.UpdateText();
+                ShowLine(d, left: true, r.Drawn);
+            }
+        }
+
+        // Turns the panel to the first of its pages that draws the line, or back to its first
+        // page if none does. A drawn line matches when it has the same glyphs, leaving out empty
+        // cells and answer slots.
+        private static void ShowLine(Draw d, bool left, List<string> line)
+        {
+            // A panel draws a number's tokens as written or as Global.StringToListString parses
+            // them, so a line matches either.
+            var raw = Glyphs(line);
+            var parsed = Glyphs(Global.StringToListString(string.Join(" ", line)));
+            if (raw.Count == 0)
+            {
+                return;
+            }
+            // Draw.UpdateText only asks for a redraw on the next frame, and the page count and
+            // the drawn glyphs come from the redraw, so each page is drawn here at once. Its tag
+            // makes Draw.UpdateText1 redraw the left panel too. The game's own redraw still
+            // follows and finishes the layout.
+            SetPage(d, left, 0);
+            d.UpdateText();
+            d.UpdateText1();
+            var last = left ? d.leftpagenum : d.rightpagenum;
+            // A line the panel draws with the same glyphs, or failing that, the one sharing the
+            // most glyphs with it, since some numbers are drawn with glyphs of their own.
+            var best = 0;
+            var bestPage = 0;
+            for (var page = 0; page <= last; page++)
+            {
+                if (page > 0)
+                {
+                    SetPage(d, left, page);
+                    d.UpdateText();
+                    d.UpdateText1();
+                }
+                var lines = DrawnLines(d, left ? LeftBody : GameText.Body).ToList();
+                if (lines.Any(l => Same(l, raw) || Same(l, parsed)))
+                {
+                    bestPage = page;
+                    best = int.MaxValue;
+                    break;
+                }
+                var score = lines.Select(l => Math.Max(Shared(l, raw), Shared(l, parsed))).DefaultIfEmpty(0).Max();
+                if (score > best)
+                {
+                    best = score;
+                    bestPage = page;
+                }
+            }
+            SetPage(d, left, bestPage);
+            d.UpdateText();
+        }
+
+        // How many glyphs two sorted lists of glyphs share, counting repeats.
+        private static int Shared(List<string> a, List<string> b)
+        {
+            int i = 0, j = 0, n = 0;
+            while (i < a.Count && j < b.Count)
+            {
+                var c = string.CompareOrdinal(a[i], b[j]);
+                if (c == 0)
+                {
+                    n++;
+                    i++;
+                    j++;
+                }
+                else if (c < 0)
+                {
+                    i++;
+                }
+                else
+                {
+                    j++;
+                }
+            }
+            return n;
+        }
+
+        private static void SetPage(Draw d, bool left, int page)
+        {
+            if (!left)
+            {
+                d.currentrightpage = page;
+            }
+            else if (d.currentleftpage != null && d.currenttext >= 0 && d.currenttext < d.currentleftpage.Count)
+            {
+                d.currentleftpage[d.currenttext] = page;
+            }
+        }
+
+        private static List<string> Glyphs(IEnumerable<string> tokens) =>
+            tokens.Where(t => GameText.TakesCell(t) && t != GameText.Gap && t[0] != '?').OrderBy(t => t, StringComparer.Ordinal).ToList();
+
+        private static bool Same(List<string> a, List<string> b) => a.SequenceEqual(b);
+
+        // The glyphs of each line the section draws, sorted, by the line's number.
+        private static IEnumerable<List<string>> DrawnLines(Draw d, string sector)
+        {
+            var cells = d.alien_slots;
+            var lines = new Dictionary<int, List<string>>();
+            for (var x = 0; x < cells.GetLength(0); x++)
+            {
+                for (var y = 0; y < cells.GetLength(1); y++)
+                {
+                    var c = cells[x, y];
+                    if (c == null || !c.gameObject.activeInHierarchy || c.sector != sector || string.IsNullOrEmpty(c.alien_txt) || (d.slots != null && d.slots.Contains(c)))
                     {
-                        yield return line;
+                        continue;
+                    }
+                    if (!lines.TryGetValue(c.line, out var list))
+                    {
+                        lines[c.line] = list = new List<string>();
+                    }
+                    list.Add(c.alien_txt);
+                }
+            }
+            return lines.Values.Select(Glyphs);
+        }
+
+        // Shows the page as the player reaches it from the home page, through each menu of the
+        // path in turn, so the page stack and the game's checks of it are as they would be.
+        private static void GoTo(Draw d, List<string> path)
+        {
+            if (d.parent_page.Count > 1)
+            {
+                d.parent_page.RemoveRange(1, d.parent_page.Count - 1);
+                d.parent_index.RemoveRange(1, d.parent_index.Count - 1);
+            }
+            d.current_page = d.parent_page[0];
+            d.currentrightpage = d.parent_index[0];
+            d.current_category = -1;
+            if (path.Count == 0)
+            {
+                d.UpdateText();
+                return;
+            }
+            foreach (var page in path)
+            {
+                d.ToPage(page);
+            }
+        }
+
+        // Every line of text the player can see, as the tokens to draw it with.
+        private static IEnumerable<Result> Sentences()
+        {
+            var visits = VisiblePages();
+            foreach (var visit in visits)
+            {
+                var from = visit.Path == null ? new Source { Left = visit.Page } : new Source { Path = visit.Path };
+                foreach (var line in Lines(PageText(visit.Page), gated: true))
+                {
+                    yield return new Result { Line = line, From = from, Drawn = line };
+                }
+            }
+            if (Global.savedata?.notebook2 != null && Global.GetWin(NoteGate))
+            {
+                var editor = visits.FirstOrDefault(v => v.Page == NoteEditor && v.Path != null)?.Path ?? new List<string> { NoteEditor };
+                foreach (var note in Global.savedata.notebook2)
+                {
+                    var from = new Source { Path = editor, Note = note.Key };
+                    foreach (var line in Lines(note.Value, gated: false))
+                    {
+                        yield return new Result { Line = line, From = from, Drawn = line };
                     }
                 }
             }
