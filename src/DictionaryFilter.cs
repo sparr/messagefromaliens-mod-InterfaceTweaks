@@ -130,32 +130,28 @@ namespace InterfaceTweaks
 
         // Keeps the matching words of each category, splitting them into entries of at most
         // CategorySize as Global.UpdateDict does, and drops categories left with none.
-        [HarmonyPatch(typeof(Global), nameof(Global.UpdateDict))]
-        private static class UpdateDictPatch
+        internal static void UpdateDictPostfix()
         {
-            private static void Postfix()
+            try
             {
-                try
+                var d = Global.manager;
+                if (!Plugin.DictionaryFilter.Value || !OnDictionary(d) || Global.dict_up == null || Global.dict_down == null)
                 {
-                    var d = Global.manager;
-                    if (!Plugin.DictionaryFilter.Value || !OnDictionary(d) || Global.dict_up == null || Global.dict_down == null)
-                    {
-                        return;
-                    }
-                    if (query.Length > 0)
-                    {
-                        Filter(query.ToString());
-                    }
-                    if (changed)
-                    {
-                        changed = false;
-                        Select(d);
-                    }
+                    return;
                 }
-                catch (Exception e)
+                if (query.Length > 0)
                 {
-                    Plugin.Log.LogError($"Dictionary filter: {e}");
+                    Filter(query.ToString());
                 }
+                if (changed)
+                {
+                    changed = false;
+                    Select(d);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"Dictionary filter: {e}");
             }
         }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
-using HarmonyLib;
 using UnityEngine;
 
 namespace InterfaceTweaks
@@ -86,26 +85,20 @@ namespace InterfaceTweaks
             }
         }
 
-        // The game sets the cursor every frame, in the color of nothing clickable for the toggles;
-        // give them the cursor of its buttons instead. Setting it again after the game would
-        // change the cursor twice every frame.
-        [HarmonyPatch(typeof(HardwareCursor), nameof(HardwareCursor.Apply))]
-        private static class CursorPatch
+        // Gives the toggles the cursor of the game's buttons.
+        internal static void CursorPrefix(ref Color c)
         {
-            private static void Prefix(ref Color c)
+            try
             {
-                try
+                var d = Global.manager;
+                if (d != null && c == d.DefaultColor(5) && Under(d) != null)
                 {
-                    var d = Global.manager;
-                    if (d != null && c == d.DefaultColor(5) && Under(d) != null)
-                    {
-                        c = d.DefaultColor(0);
-                    }
+                    c = d.DefaultColor(0);
                 }
-                catch (Exception e)
-                {
-                    Plugin.Log.LogError($"Minesweeper toggle cursor failed: {e}");
-                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"Minesweeper toggle cursor failed: {e}");
             }
         }
     }

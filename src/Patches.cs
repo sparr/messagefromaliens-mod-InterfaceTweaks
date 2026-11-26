@@ -121,6 +121,26 @@ namespace InterfaceTweaks
         private static void PostfixLow(AlienCharacter __instance) => NumberLabels.UpdateEarthTextPostfix(__instance);
     }
 
+    // The game sets the cursor every frame, in the color of nothing clickable for what the
+    // tweaks make clickable; give those the cursor of its buttons instead. Setting it again after
+    // the game would change the cursor twice every frame.
+    [HarmonyPatch(typeof(HardwareCursor), nameof(HardwareCursor.Apply))]
+    internal static class HardwareCursorApplyPatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(ref UnityEngine.Color c)
+        {
+            MinesweeperToggles.CursorPrefix(ref c);
+        }
+    }
+
+    [HarmonyPatch(typeof(Global), nameof(Global.UpdateDict))]
+    internal static class UpdateDictPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix() => DictionaryFilter.UpdateDictPostfix();
+    }
+
     [HarmonyPatch(typeof(Global), nameof(Global.GetInfo))]
     internal static class GetInfoPatch
     {
