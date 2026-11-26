@@ -22,6 +22,7 @@ Install BepInEx first, if you haven't already, as described under [Requirements]
 * **Note images**: Add a button to the notebook to take a clipboard "screenshot" of a full notebook entry, combining pages, omitting the rest of the interface.
 * **Dictionary search**: Add a button to the dictionary to find every sentence containing the selected word.
 * **Dictionary filter**: Add a button (and Ctrl+f hotkey) to the dictionary to search your translations and filter the dictionary entries.
+* **Hidden dictionary words**: List the words the game leaves out of the dictionary, in the categories of words built like them. Off by default.
 * **Compact minesweeper**: Draw the minesweeper board (and solution) without translations or gaps.
 * **Centered minesweeper**: Draw the minesweeper board in the middle of its panel.
 * **Minesweeper values**: Extend vanilla numeric handling to the compound number glyphs used in minesweeper.
@@ -56,6 +57,7 @@ The minesweeper board, compact and centered, with the tweaks' toggles in its bot
 | `Notes.TypeGlyphs` | `true` | Type English in the notebook editor to insert glyphs by their translations, and move the note's cursor with the arrow, Home, and End keys. |
 | `Notes.ImageButton` | `true` | Show the notebook editor's button that copies an image of the whole note. |
 | `Dictionary.TypeFilter` | `true` | Show the dictionary page's filter button, which with Ctrl+F starts typing a filter of the dictionary to words whose translations contain the typed text. |
+| `Dictionary.TokenWords` | `false` | List the words the game leaves out of the dictionary in the categories the game gives words built like them, shown or hidden by the game's untranslated words setting as other words are. A few words built from no other word have no such category and stay unlisted, as do the digits at places the dictionary can't draw as one glyph. |
 | `Dictionary.SearchButton` | `true` | Show the dictionary page's button that lists the sentences containing the word whose definition the left panel shows. |
 | `Minesweeper.CompactBoard` | `true` | Hide the translations of the minesweeper board and its solution, and close the gaps between their rows. |
 | `Minesweeper.CenterBoard` | `true` | Move the minesweeper board to the middle of the right panel, and with the compact board, 1 cell down. |
@@ -116,7 +118,7 @@ Several tweaks patch some of the same methods. Each such method is patched by on
 | `Draw.ToParentPage` | Prefix: when only the home page is on the page stack, where the game would quit, opens the confirmation page instead. |
 | `Draw.ToPage` | Prefix: on the confirmation page, quits for the yes line and returns to the home page for the no line. |
 | `Draw.CurrentPageIsMenu` | Postfix: true on the confirmation page, so its lines are drawn, highlighted, and clicked like a menu's. |
-| `Global.UpdateDict` | Postfix, dictionary filter: on the dictionary page, with typed text, keeps only the words whose translations contain it, in entries of up to 48 per category as the game splits them, and drops categories left empty. After the text changes, shows the category shown before if it is still listed, or else the first, and keeps the game from switching to the category of the left panel's word. |
+| `Global.UpdateDict` | Prefix, hidden dictionary words: while on, gives each word the game files only under the `token` category the categories the game would give it from its parts, ahead of `token`, and files it in `Global.category_dict` in the game's order, and while off, puts back the game's lists. Postfix, dictionary filter: on the dictionary page, with typed text, keeps only the words whose translations contain it, in entries of up to 48 per category as the game splits them, and drops categories left empty. After the text changes, shows the category shown before if it is still listed, or else the first, and keeps the game from switching to the category of the left panel's word. |
 | `Global.GetWin` | Postfix: true for an unlocked win page, so its menu line shows as done, the menu can still be won, and reading the page records no win. |
 | `Global.SetWin` | Prefix: skips win pages, so they never add to a chapter's win count. |
 | `Draw.ResetTextPosition` | Postfix: after the game puts every label back under its glyph, which it does on most frames, widens each combined number label to span its row of the number. |

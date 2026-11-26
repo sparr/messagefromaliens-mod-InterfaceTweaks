@@ -32,6 +32,7 @@ namespace InterfaceTweaks
         internal static ConfigEntry<bool> NoteImageButton;
         internal static ConfigEntry<bool> SearchButton;
         internal static ConfigEntry<bool> DictionaryFilter;
+        internal static ConfigEntry<bool> TokenWords;
         internal static ConfigEntry<bool> CompactMinesweeper;
         internal static ConfigEntry<bool> CenterMinesweeper;
         internal static ConfigEntry<bool> IncrementalColumns;
@@ -79,6 +80,8 @@ namespace InterfaceTweaks
             DictionaryFilter = Config.Bind("Dictionary", "TypeFilter", true,
                 Described("On the dictionary page, show a button at the left end of the buttons at the top right. Click it or press Ctrl+F, then type, to list only the categories and words whose translations contain the typed text, which shows in a box in place of the button's translation. Clicking it or Ctrl+F again empties the box, and Escape removes it.", "see word by translate", gate: Gates.Dictionary,
                     unlock: "see word by translate"));
+            TokenWords = Config.Bind("Dictionary", "TokenWords", false,
+                Described("List in the dictionary the words the game leaves out of it, each in the categories the game gives words built like it, and shown or hidden by the game's setting for untranslated words as other words are.", "see hide word", gate: Gates.Dictionary));
             CompactMinesweeper = Config.Bind("Minesweeper", "CompactBoard", true,
                 Described("On the minesweeper board and the solution shown after a wrong answer, hide the translations and close the gaps between rows. Also toggled by the glyphs in the board page's bottom-right corner.", "trap tohide", gate: MinesweeperLayout.BoardGate,
                     unlock: "small detrap in small game"));

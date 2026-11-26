@@ -137,6 +137,9 @@ namespace InterfaceTweaks
     [HarmonyPatch(typeof(Global), nameof(Global.UpdateDict))]
     internal static class UpdateDictPatch
     {
+        [HarmonyPrefix]
+        private static void Prefix() => TokenWords.UpdateDictPrefix();
+
         [HarmonyPostfix]
         private static void Postfix() => DictionaryFilter.UpdateDictPostfix();
     }
