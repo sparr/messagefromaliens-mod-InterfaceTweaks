@@ -10,11 +10,10 @@ namespace InterfaceTweaks
     // shows.
     //
     // The pages the player can see are found as the game shows them: from the home menu through
-    // every menu line whose gate passes, with each such page's explanation, rule, and skill graph
-    // pages, the message and quiz explanations the game would open, the welcome message, the win
-    // pages the player has unlocked, and the player's notes once the note editor is unlocked.
-    // Their text comes from Global.GetInfo, as the game draws it, so lines other mods add to it
-    // are included.
+    // every menu line whose gate passes, with the explanation and skill graph pages the game's
+    // buttons open from each such page, the welcome message, the win pages the player has
+    // unlocked, and the player's notes once the note editor is unlocked. Their text comes from
+    // Global.GetInfo, as the game draws it, so lines other mods add to it are included.
     internal static class DictionarySearch
     {
         // The button's glyph, which the game's own click handling ignores in the right menu.
@@ -23,16 +22,31 @@ namespace InterfaceTweaks
         private const string TitlePrefix = "sentence with";
         private const string Home = "home";
         private const string Welcome = "welcome de message";
-        // Pages the explanation, rule, and skill graph buttons open: the page's name and one of
-        // these.
-        private static readonly string[] HelpSuffixes = { GameText.ExplanationSuffix, " de rule", " de skill graph" };
-        // The explanations Draw.GetHelp opens on message and quiz pages, before and after its
-        // count of geometry quiz wins.
+        // The explanations Draw.GetHelp opens on quiz and message pages, before and after its
+        // count of geometry quiz wins, and on the arena game's page.
         private const string MessageHelp = "message de tutorial";
         private const string QuizHelp = "riddle de tutorial";
         private const string LaterHelp = " 2";
         private const string LaterHelpChapter = "geometry riddle";
         private const int LaterHelpWins = 5;
+        private const string ArenaGame = "hero de arena game";
+        private const string ArenaHelp = "hero de arena de tutorial";
+        // The pages whose menus have the skill graph button, and the page it opens on each.
+        private static readonly Dictionary<string, string> SkillGraphs = new Dictionary<string, string>
+        {
+            ["1e1 de sequence"] = "1e1 de sequence de skill graph",
+            ["money enlarge"] = "money enlarge de skill graph",
+            ["hero de arena"] = "hero de arena de skill graph",
+            [ArenaGame] = "hero de arena de skill graph",
+        };
+        // Draw.CurrentPageIsMessage: a page under one of these menus, at this length of the page
+        // path from the home page to it, is a message page.
+        private static readonly (string Menu, int Depth)[] MessageMenus =
+        {
+            ("plural science de book", 4), ("optional science", 4), ("message from mankind", 3),
+            ("game creator de graph", 3), ("page mark ness", 3),
+        };
+        private const string LastQuiz = "last riddle";
         // Draw.UpdateText shows this page's text in place of the settings page's own until any of
         // these chapters' quiz wins reach their counts.
         private const string SettingsPage = "modify game";
@@ -42,7 +56,18 @@ namespace InterfaceTweaks
             ("arithmetic riddle", 11), ("mechanics riddle", 5), ("electricity riddle", 3), ("thermology riddle", 2),
         };
 
+        // Draw.Write leaves these off the end of a line when it records the line as a link.
+        private static readonly string[] LinkEndings = { " . win", " . early read" };
+
         private static readonly string[] Breaks = { GameText.Newline, GameText.Newpage };
+
+        // A page the player can see, with the menus from the home page to it, or null for a page
+        // the game shows in the left panel.
+        private sealed class Visit
+        {
+            internal string Page;
+            internal List<string> Path;
+        }
 
         private static bool buttonShown;
         // A left click on the button this frame, handled after the game's Update.
@@ -147,9 +172,9 @@ namespace InterfaceTweaks
         // Every line of text the player can see, as the tokens to draw it with.
         private static IEnumerable<List<string>> Sentences()
         {
-            foreach (var page in VisiblePages())
+            foreach (var visit in VisiblePages())
             {
-                foreach (var line in Lines(PageText(page), gated: true))
+                foreach (var line in Lines(PageText(visit.Page), gated: true))
                 {
                     yield return line;
                 }
@@ -166,33 +191,52 @@ namespace InterfaceTweaks
             }
         }
 
-        // The pages in the order the player meets them, each page's help pages after it.
-        private static List<string> VisiblePages()
+        // The pages in the order the player meets them, each page's help pages after it. A help
+        // page is one Draw.GetHelp or the skill graph button opens from the page.
+        private static List<Visit> VisiblePages()
         {
             var seen = new HashSet<string>();
-            var order = new List<string>();
-            var queue = new Queue<string>();
-            void Add(string page)
+            var order = new List<Visit>();
+            var queue = new Queue<Visit>();
+            void AddLeft(string page)
+            {
+                if (!string.IsNullOrEmpty(page) && !string.IsNullOrEmpty(Global.GetInfo(GameText.InfoCategory, page)) && seen.Add(page))
+                {
+                    order.Add(new Visit { Page = page });
+                }
+            }
+            void AddRight(string page, List<string> path)
             {
                 if (!string.IsNullOrEmpty(page) && seen.Add(page))
                 {
-                    order.Add(page);
-                    queue.Enqueue(page);
+                    var visit = new Visit { Page = page, Path = path };
+                    order.Add(visit);
+                    queue.Enqueue(visit);
                 }
             }
-            Add(Welcome);
-            Add(Home);
+            AddLeft(Welcome);
+            AddRight(Home, new List<string>());
             var quizzes = false;
+            var messages = false;
             while (queue.Count > 0)
             {
-                var page = queue.Dequeue();
-                quizzes |= IsQuiz(page);
-                foreach (var suffix in HelpSuffixes)
+                var visit = queue.Dequeue();
+                var page = visit.Page;
+                if (IsQuiz(page))
                 {
-                    if (!string.IsNullOrEmpty(Global.GetInfo(GameText.InfoCategory, page + suffix)))
-                    {
-                        Add(page + suffix);
-                    }
+                    quizzes = true;
+                }
+                else if (IsMessage(page, visit.Path))
+                {
+                    messages = true;
+                }
+                else
+                {
+                    AddLeft(page == ArenaGame ? ArenaHelp : page + GameText.ExplanationSuffix);
+                }
+                if (SkillGraphs.TryGetValue(page, out var graph))
+                {
+                    AddLeft(graph);
                 }
                 if (Global.link_message == null || !Global.link_message.ContainsKey(page))
                 {
@@ -200,25 +244,55 @@ namespace InterfaceTweaks
                 }
                 foreach (var line in Lines(PageText(page), gated: true))
                 {
-                    Add(Global.RemoveBracket(string.Join(" ", line)));
+                    var target = LinkName(line);
+                    AddRight(target, visit.Path.Concat(new[] { target }).ToList());
                 }
             }
             var later = Global.CountWin(LaterHelpChapter) >= LaterHelpWins && !Global.isDemo ? LaterHelp : "";
-            Add(MessageHelp + later);
+            if (messages)
+            {
+                AddLeft(MessageHelp + later);
+            }
             if (quizzes)
             {
-                Add(QuizHelp + later);
+                AddLeft(QuizHelp + later);
             }
+            // Win pages not listed in a menu the player can see, as the game showed them.
             foreach (var page in WinPages.Shown())
             {
-                Add(page);
+                AddLeft(page);
             }
             return order;
         }
 
-        // As Draw.CurrentPageIsRiddle and Draw.GetHelp tell quiz pages.
+        // A menu line's link, as Draw.Write records it and Draw.ToPage opens it.
+        private static string LinkName(List<string> line)
+        {
+            var name = string.Join(" ", line.Where(t => t[0] != '(')).Trim();
+            foreach (var ending in LinkEndings)
+            {
+                if (name.EndsWith(ending, StringComparison.Ordinal))
+                {
+                    name = name.Substring(0, name.Length - ending.Length);
+                }
+            }
+            return name;
+        }
+
+        // As Draw.GetHelp tells quiz pages.
         private static bool IsQuiz(string page) =>
-            page.Contains("riddle") && page != "bonus arithmetic riddle" && page != "last riddle";
+            page.Contains("riddle") && page != "bonus arithmetic riddle" && page != LastQuiz;
+
+        // As Draw.CurrentPageIsMessage tells message pages, from the page stack the path gives.
+        private static bool IsMessage(string page, List<string> path)
+        {
+            if (page == LastQuiz)
+            {
+                return false;
+            }
+            var depth = path.Count + 1;
+            return MessageMenus.Any(m => depth == m.Depth && path.Contains(m.Menu));
+        }
 
         // A page's text as Draw.UpdateText gets it for the right panel.
         private static string PageText(string page)

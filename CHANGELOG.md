@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added an option, off by default, to list the words the game leaves out of the dictionary.
+- Fixed dictionary search missing some pages and searching help pages the game doesn't open.
 
 ## [0.5.0](https://github.com/sparr/messagefromaliens-mod-InterfaceTweaks/releases/tag/v0.5.0) - 2026-11-23
 
