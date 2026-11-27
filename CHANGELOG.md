@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added an option, off by default, to show translations only while the mouse is over a glyph.
 - Dictionary search also finds the word in definitions and in their radical lines, with a setting for the word's own definition.
 - Dictionary search results open where they came from when clicked.
 - Added an option, off by default, to list the words the game leaves out of the dictionary.

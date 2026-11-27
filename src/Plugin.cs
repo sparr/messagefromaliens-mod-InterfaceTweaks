@@ -38,6 +38,7 @@ namespace InterfaceTweaks
         internal static ConfigEntry<bool> CenterMinesweeper;
         internal static ConfigEntry<bool> IncrementalColumns;
         internal static ConfigEntry<bool> RaiseUnderlines;
+        internal static ConfigEntry<bool> HoverLabels;
         internal static ConfigEntry<bool> Hotkeys;
         internal static ConfigEntry<bool> SkipDuplicateHistory;
         internal static ConfigEntry<bool> UndoEnabled;
@@ -96,6 +97,8 @@ namespace InterfaceTweaks
                     unlock: "same position in money enlarge"));
             RaiseUnderlines = Config.Bind("Underlines", "RaiseWhenLabelsHidden", true,
                 Described("While translations are hidden, draw the lines under links and other underlined glyphs just below the glyphs instead of below the hidden translations.", "line up"));
+            HoverLabels = Config.Bind("Labels", "HoverOnly", false,
+                Described("Show a glyph's translation only while the mouse is over the glyph or its translation, or while it is being edited, to practice reading the glyphs. Over a number with a combined label, show the whole number's. Does nothing while translations are hidden.", "near see translate"));
             Hotkeys = Config.Bind("Keys", "Shortcuts", true,
                 Described("Keyboard shortcuts for the game's own controls. In the number rule game, 1 to 7 enter digits. Page Up and Page Down go to a panel's previous and next page, both in the same panel: the panel last used when both panels have page buttons, so on its first or last page one of them does nothing. Tab and Shift+Tab move between translations through one panel's rows, then the other's.", "button"));
             SkipDuplicateHistory = Config.Bind("History", "SkipDuplicates", true,

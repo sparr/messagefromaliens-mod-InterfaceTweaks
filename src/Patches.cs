@@ -38,6 +38,7 @@ namespace InterfaceTweaks
         {
             NotebookTyping.UpdatePostfix(__instance);
             NumberLabels.UpdatePostfix();
+            HoverLabels.UpdatePostfix(__instance);
             DictionarySearch.UpdatePostfix(__instance);
             DictionaryFilter.UpdatePostfix(__instance);
         }

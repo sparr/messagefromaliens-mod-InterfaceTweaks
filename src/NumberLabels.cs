@@ -591,19 +591,23 @@ namespace InterfaceTweaks
             }
         }
 
-        private static bool InUse(TMP_InputField field)
+        internal static bool InUse(TMP_InputField field)
         {
             var es = EventSystem.current;
             return field != null && (field.isFocused || (es != null && es.currentSelectedGameObject == field.gameObject));
         }
 
-        private static bool Over(AlienCharacter ac, Vector2 mouse)
+        internal static bool Over(AlienCharacter ac, Vector2 mouse)
         {
             var rect = ac.txt.transform as RectTransform;
             var canvas = ac.txt.GetComponentInParent<Canvas>();
             var cam = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             return rect != null && RectTransformUtility.RectangleContainsScreenPoint(rect, mouse, cam);
         }
+
+        // The glyphs of the number, with its unit, that holds ac, or null.
+        internal static List<AlienCharacter> CellsOf(AlienCharacter ac) =>
+            ac != null && numberOf.TryGetValue(ac, out var n) ? n.Cells : null;
 
         // The number whose glyphs' own labels should show this frame, if any.
         private static Number Wanted()
